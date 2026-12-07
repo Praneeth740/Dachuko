@@ -4,9 +4,16 @@ from sqlalchemy.orm import Session
 from fastapi import Depends
 
 from app.database import get_db
+from app.routers import auth
+
 
 app = FastAPI(title="ClipVault API")
 
+app.include_router(
+    auth.router,
+    prefix="/api/auth",
+    tags=["Authentication"],
+)
 
 @app.get("/api/health")
 def health_check():
