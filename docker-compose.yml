@@ -1,0 +1,15 @@
+services:
+  db:
+    image: pgvector/pgvector:pg17
+    container_name: clipvault-db
+    environment:
+      POSTGRES_USER: clipvault
+      POSTGRES_PASSWORD: localpassword
+      POSTGRES_DB: clipvault
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+
+volumes:
+  postgres_data:
