@@ -31,3 +31,22 @@ class UserResponse(BaseModel):
 class TokenResponse(BaseModel):
     access_token: str
     token_type: Literal["bearer"] = "bearer"
+    
+# Incoming data: create a document
+class DocumentCreate(BaseModel):
+    url: str = Field(min_length=1, max_length=2048)
+
+
+# Outgoing data: document information
+class DocumentResponse(BaseModel):
+    id: UUID
+    original_url: str
+    title: str | None
+    status: str
+    error_code: str | None
+    error_message: str | None
+    attempts: int
+    created_at: datetime
+    updated_at: datetime
+
+    model_config = ConfigDict(from_attributes=True)
