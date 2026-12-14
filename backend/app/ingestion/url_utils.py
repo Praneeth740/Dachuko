@@ -1,0 +1,131 @@
+from ipaddress import ip_address
+from urllib.parse import (
+    parse_qsl,
+    urlencode,
+    urlsplit,
+    urlunsplit,
+)
+
+import socket
+
+
+TRACKING_PARAMETERS = {
+    "fbclid",
+    "gclid",
+    "dclid",
+    "mc_cid",
+    "mc_eid",
+}
+
+
+def validate_url(url: str) -> str:
+    """
+    Validate a URL before the backend attempts to fetch it.
+
+    Returns the normalized URL if it passes basic validation.
+    """
+
+    try:
+        parsed = urlsplit(url.strip())
+    except ValueError:
+        raise ValueError("Invalid URL")
+
+    # Only allow HTTP and HTTPS.
+    if parsed.scheme.lower() not in {"http", "https"}:
+        raise ValueError("Only HTTP and HTTPS URLs are allowed")
+
+    # A hostname is required.
+    if not parsed.hostname:
+        raise ValueError("URL must contain a hostname")
+
+    # Reject embedded credentials such as user:password@host.
+    if parsed.username is not None or parsed.password is not None:
+        raise ValueError("URLs containing credentials are not allowed")
+
+    # Validate the port.
+    try:
+        port = parsed.port
+    except ValueError:
+        raise ValueError("Invalid port")
+
+    # Only allow standard web ports.
+    if port is not None and port not in {80, 443}:
+        raise ValueError("Only ports 80 and 443 are allowed")
+
+    hostname = parsed.hostname.lower().rstrip(".")
+
+    # Reject localhost and its subdomains.
+    if hostname == "localhost" or hostname.endswith(".localhost"):
+        raise ValueError("Localhost URLs are not allowed")
+
+    # Reject obvious local hostnames without a public DNS suffix.
+    if "." not in hostname and hostname != "localhost":
+        raise ValueError("Local hostnames are not allowed")
+
+    # If the hostname is an IP address, reject non-public addresses.
+    try:
+        address = ip_address(hostname)
+
+        if not address.is_global:
+            raise ValueError("Non-public IP addresses are not allowed")
+
+    except ValueError as error:
+        if str(error) == "Non-public IP addresses are not allowed":
+            raise
+
+        # Not an IP address; DNS validation happens during fetching.
+        pass
+
+    return url
+
+
+def canonicalize_url(url: str) -> str:
+    """
+    Normalize a URL to help identify duplicate documents.
+    """
+
+    parsed = urlsplit(url.strip())
+
+    scheme = parsed.scheme.lower()
+    hostname = parsed.hostname.lower().rstrip(".")
+
+    # Remove default ports.
+    port = parsed.port
+
+    if port is None or (scheme == "http" and port == 80) or (
+        scheme == "https" and port == 443
+    ):
+        netloc = hostname
+    else:
+        netloc = f"{hostname}:{port}"
+
+    # Preserve meaningful query parameters.
+    query_parameters = []
+
+    for key, value in parse_qsl(
+        parsed.query,
+        keep_blank_values=True,
+    ):
+        key_lower = key.lower()
+
+        if key_lower.startswith("utm_"):
+            continue
+
+        if key_lower in TRACKING_PARAMETERS:
+            continue
+
+        query_parameters.append((key, value))
+
+    query = urlencode(query_parameters)
+
+    path = parsed.path or "/"
+
+    return urlunsplit(
+        (
+            scheme,
+            netloc,
+            path,
+            query,
+            "",  # Remove fragment.
+        )
+    )

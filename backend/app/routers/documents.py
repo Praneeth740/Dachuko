@@ -1,0 +1,153 @@
+from fastapi import (
+    APIRouter,
+    BackgroundTasks,
+    Depends,
+    HTTPException,
+    status,
+)
+from sqlalchemy import select
+from sqlalchemy.exc import IntegrityError
+from sqlalchemy.orm import Session
+from uuid import UUID
+
+from app.database import get_db
+from app.dependencies import get_current_user
+from app.ingestion.service import process_document_background
+from app.ingestion.url_utils import validate_url, canonicalize_url
+from app.models import Document, User
+from app.schemas import DocumentCreate, DocumentResponse
+
+
+router = APIRouter()
+
+
+@router.post(
+    "",
+    response_model=DocumentResponse,
+    status_code=status.HTTP_202_ACCEPTED,
+)
+async def create_document(
+    document_data: DocumentCreate,
+    background_tasks: BackgroundTasks,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    # 1. Clean up the submitted URL.
+    submitted_url = document_data.url.strip()
+
+    # 2. Validate the URL before storing or fetching it.
+    try:
+        validate_url(submitted_url)
+        canonical_url = canonicalize_url(submitted_url)
+    except ValueError as error:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=str(error),
+        )
+
+    # 3. Check whether this user already saved this URL.
+    existing_document = db.scalar(
+        select(Document).where(
+            Document.user_id == current_user.id,
+            Document.canonical_url == canonical_url,
+        )
+    )
+
+    if existing_document is not None:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="You have already saved this URL.",
+        )
+
+    # 4. Create a pending document.
+    document = Document(
+        user_id=current_user.id,
+        original_url=submitted_url,
+        canonical_url=canonical_url,
+    )
+
+    db.add(document)
+
+    try:
+        db.commit()
+        db.refresh(document)
+    except IntegrityError:
+        # Handles two simultaneous requests trying to save the same URL.
+        db.rollback()
+
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="You have already saved this URL.",
+        )
+
+    # 5. Run the ingestion pipeline in background.
+    background_tasks.add_task(
+        process_document_background,
+        document.id,
+        current_user.id,
+    )
+    return document
+
+
+@router.get(
+    "",
+    response_model=list[DocumentResponse],
+)
+def list_documents(
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    documents = db.scalars(
+        select(Document)
+        .where(Document.user_id == current_user.id)
+        .order_by(Document.created_at.desc())
+    ).all()
+
+    return documents
+@router.get(
+    "/{document_id}",
+    response_model=DocumentResponse,
+)
+def get_document(
+    document_id: UUID,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user)
+):
+    document = db.scalar(
+        select(Document).where(
+            Document.id == document_id,
+            Document.user_id == current_user.id,
+        )
+    )
+    if document is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Document not found.",
+        )
+    return document
+
+@router.delete(
+    "/{document_id}",
+    status_code=status.HTTP_204_NO_CONTENT,
+)
+def delete_document(
+    document_id: UUID,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    document = db.scalar(
+        select(Document).where(
+            Document.id == document_id,
+            Document.user_id == current_user.id,
+        )
+    )
+
+    if document is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Document not found.",
+        )
+
+    db.delete(document)
+    db.commit()
+
