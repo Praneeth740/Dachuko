@@ -1,5 +1,6 @@
 
 import { useMemo, useState } from 'react'
+import { Navigate, useNavigate } from 'react-router-dom'
 import {
   BookOpen,
   Search,
@@ -14,62 +15,58 @@ import {
   Menu,
   X,
 } from 'lucide-react'
+import { useDocuments } from './hooks/useDocuments'
+import { useAuth } from './context/AuthContext'
 import './App.css'
 
 type Page = 'Library' | 'Search' | 'Collections'
 
-type Document = {
-  id: number
-  title: string
-  domain: string
-  category: string
-  description: string
-  status: 'Indexed' | 'Processing'
-  date: string
+function App() {
+  const { user, isLoading } = useAuth()
+  if (isLoading) return <main className="auth-loading">Loading your account...</main>
+  if (!user) return <Navigate to="/login" replace />
+  return <LibraryApp email={user.email} />
 }
 
-const initialDocuments: Document[] = [
-  {
-    id: 1,
-    title: 'How CPUs Actually Work',
-    domain: 'https://cpu.land',
-    category: 'Computer Science',
-    description: 'An exploration of instruction execution, registers, caches and the CPU pipeline.',
-    status: 'Indexed',
-    date: 'Today',
-  },
-  {
-    id: 2,
-    title: 'The Story of the Concorde',
-    domain: 'https://www.britannica.com',
-    category: 'Aviation',
-    description: 'The engineering and history behind the famous supersonic passenger aircraft.',
-    status: 'Indexed',
-    date: 'Yesterday',
-  },
-  {
-    id: 3,
-    title: 'Understanding Linux Copy-on-Write',
-    domain: 'https://www.kernel.org',
-    category: 'Operating Systems',
-    description: 'How memory pages are shared between processes until a write occurs.',
-    status: 'Indexed',
-    date: 'Yesterday',
-  },
-  {
-    id: 4,
-    title: 'A Visual Introduction to Neural Networks',
-    domain: 'https://example.com',
-    category: 'Machine Learning',
-    description: 'A visual explanation of neurons, layers, weights and training.',
-    status: 'Processing',
-    date: 'Dec 12',
-  },
-]
-
-function App() {
+function LibraryApp({ email }: { email: string }) {
   const [activePage, setActivePage] = useState<Page>('Library')
-  const [documents, setDocuments] = useState(initialDocuments)
+  const { signOut } = useAuth()
+  const navigateTo = useNavigate()
+  const {
+    documents,
+    isLoading,
+    isSaving,
+    error,
+    addDocument,
+  } = useDocuments()
+
+  const displayDocuments = useMemo(() => documents.map((document) => {
+    let domain = document.original_url
+    try {
+      domain = new URL(document.original_url).hostname
+    } catch {
+      domain = document.original_url
+    }
+
+    return {
+      id: document.id,
+      title: document.title || domain,
+      domain: document.original_url,
+      category: 'Saved article',
+      description: document.error_message ||
+        (document.status === 'ready'
+          ? 'Article successfully indexed.'
+          : document.status === 'failed'
+            ? 'Article processing failed.'
+            : 'Article is being processed.'),
+      status: document.status === 'ready'
+        ? 'Indexed'
+        : document.status === 'failed'
+          ? 'Failed'
+          : 'Processing',
+      date: new Date(document.created_at).toLocaleDateString(),
+    }
+  }), [documents])
   const [url, setUrl] = useState('')
   const [searchQuery, setSearchQuery] = useState('')
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false)
@@ -77,43 +74,27 @@ function App() {
   const filteredDocuments = useMemo(() => {
     const query = searchQuery.toLowerCase().trim()
 
-    if (!query) return documents
+    if (!query) return displayDocuments
 
-    return documents.filter((document) =>
+    return displayDocuments.filter((document) =>
       `${document.title} ${document.domain} ${document.category} ${document.description}`
         .toLowerCase()
         .includes(query),
     )
-  }, [documents, searchQuery])
+  }, [displayDocuments, searchQuery])
 
-  function handleSaveUrl(event: React.FormEvent<HTMLFormElement>) {
+  async function handleSaveUrl(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault()
 
     const trimmedUrl = url.trim()
     if (!trimmedUrl) return
 
-    let hostname = 'Saved webpage'
-
     try {
-      hostname = new URL(
-        trimmedUrl.startsWith('http') ? trimmedUrl : `https://${trimmedUrl}`,
-      ).hostname
+      await addDocument(trimmedUrl)
+      setUrl('')
     } catch {
-      hostname = 'Saved webpage'
+      // The hook exposes the request error in the Library UI.
     }
-
-    const newDocument: Document = {
-      id: Date.now(),
-      title: hostname,
-      domain: trimmedUrl,
-      category: 'Uncategorised',
-      description: 'Your article has been added. Backend ingestion will be connected next.',
-      status: 'Processing',
-      date: 'Just now',
-    }
-
-    setDocuments((current) => [newDocument, ...current])
-    setUrl('')
   }
 
   function navigate(page: Page) {
@@ -156,7 +137,7 @@ function App() {
           >
             <BookOpen size={18} />
             <span>Library</span>
-            <span className="nav-count">{documents.length}</span>
+            <span className="nav-count">{displayDocuments.length}</span>
           </button>
 
           <button
@@ -181,14 +162,17 @@ function App() {
             <div className="storage-icon"><FileText size={17} /></div>
             <div>
               <strong>Your knowledge base</strong>
-              <p>{documents.length} saved articles</p>
+              <p>{displayDocuments.length} saved articles</p>
             </div>
           </div>
           <div className="user-profile">
             <div className="avatar">P</div>
             <div className="user-details">
-              <strong>Your workspace</strong>
-              <span>Personal account</span>
+              <strong>{email}</strong>
+              <button className="sign-out-button" onClick={() => {
+                signOut()
+                navigateTo('/login')
+              }}>Sign out</button>
             </div>
             <MoreHorizontal size={19} className="profile-more" />
           </div>
@@ -223,7 +207,7 @@ function App() {
                   <p>Everything worth remembering, all in one place.</p>
                 </div>
                 <div className="library-total">
-                  <strong>{documents.length.toString().padStart(2, '0')}</strong>
+                  <strong>{displayDocuments.length.toString().padStart(2, '0')}</strong>
                   <span>ARTICLES SAVED</span>
                 </div>
               </section>
@@ -241,12 +225,14 @@ function App() {
                       placeholder="Paste an article URL..."
                       aria-label="Article URL"
                     />
-                    <button type="submit" disabled={!url.trim()}>
-                      Save article <ArrowUpRight size={16} />
+                    <button type="submit" disabled={!url.trim() || isSaving}>
+                      {isSaving ? 'Saving...' : 'Save article'} <ArrowUpRight size={16} />
                     </button>
                   </form>
                 </div>
               </section>
+
+              {error && <p role="alert">{error}</p>}
 
               <section className="library-section">
                 <div className="section-heading">
@@ -254,7 +240,7 @@ function App() {
                     <h2>Recently saved</h2>
                     <p>A little trail of things you've found interesting.</p>
                   </div>
-                  <span className="document-count">{documents.length} ARTICLES</span>
+                  <span className="document-count">{displayDocuments.length} ARTICLES</span>
                 </div>
 
                 <div className="library-toolbar">
@@ -271,7 +257,8 @@ function App() {
                 </div>
 
                 <div className="document-list">
-                  {filteredDocuments.map((document) => (
+                  {isLoading && <p>Loading your library...</p>}
+                  {!isLoading && filteredDocuments.map((document) => (
                     <article className="document-card" key={document.id}>
                       <div className="document-icon"><FileText size={21} /></div>
                       <div className="document-info">
@@ -297,7 +284,7 @@ function App() {
                     </article>
                   ))}
 
-                  {filteredDocuments.length === 0 && (
+                  {!isLoading && filteredDocuments.length === 0 && (
                     <div className="empty-state">
                       <Search size={25} />
                       <h3>No matching articles</h3>

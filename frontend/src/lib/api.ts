@@ -7,7 +7,6 @@ export async function apiRequest<T>(
   options: RequestInit = {},
 ): Promise<T> {
   const token = localStorage.getItem('access_token')
-
   const response = await fetch(`${API_BASE_URL}${path}`, {
     ...options,
     headers: {
@@ -18,10 +17,15 @@ export async function apiRequest<T>(
   })
 
   if (!response.ok) {
-    const error = await response.json().catch(() => null)
-    throw new Error(
-      error?.detail || error?.error?.message || `Request failed: ${response.status}`,
-    )
+    const responseBody = await response.text()
+    let detail: string | undefined
+    try {
+      const error = JSON.parse(responseBody) as { detail?: string; error?: { message?: string } }
+      detail = error.detail || error.error?.message
+    } catch {
+      detail = undefined
+    }
+    throw new Error(detail || `Request failed: ${response.status}`)
   }
 
   if (response.status === 204) {
