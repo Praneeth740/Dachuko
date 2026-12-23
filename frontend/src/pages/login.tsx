@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import type { FormEvent } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
-import { login } from '../lib/auth'
+import { useAuth } from '../context/AuthContext'
 
 export default function Login() {
   const [email, setEmail] = useState('')
@@ -10,6 +10,7 @@ export default function Login() {
   const [loading, setLoading] = useState(false)
 
   const navigate = useNavigate()
+  const { signIn } = useAuth()
 
   async function handleSubmit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault()
@@ -18,7 +19,7 @@ export default function Login() {
     setLoading(true)
 
     try {
-      await login(email, password)
+      await signIn(email, password)
       navigate('/')
     } catch (err) {
       setError(
@@ -30,38 +31,43 @@ export default function Login() {
   }
 
   return (
-    <div>
-      <h1>Login to Dachuko</h1>
+    <main className="auth-page">
+      <section className="auth-card">
+        <a className="auth-brand" href="/">dachuko<span>.</span></a>
+        <p className="auth-eyebrow">YOUR KNOWLEDGE SPACE</p>
+        <h1>Welcome back.</h1>
+        <p className="auth-copy">Sign in to continue to your library.</p>
 
-      <form onSubmit={handleSubmit}>
-        <label>Email</label>
+      <form className="auth-form" onSubmit={handleSubmit}>
+        <label htmlFor="email">Email</label>
 
         <input
           type="email"
+          id="email"
           value={email}
           onChange={(e) => setEmail(e.target.value)}
           required
         />
 
-        <label>Password</label>
+        <label htmlFor="password">Password</label>
 
         <input
           type="password"
+          id="password"
           value={password}
           onChange={(e) => setPassword(e.target.value)}
           required
         />
 
-        {error && <p>{error}</p>}
+        {error && <p className="auth-error" role="alert">{error}</p>}
 
         <button type="submit" disabled={loading}>
           {loading ? 'Logging in...' : 'Login'}
         </button>
       </form>
 
-      <p>
-        Don't have an account? <Link to="/register">Register</Link>
-      </p>
-    </div>
+      <p className="auth-switch">New to Dachuko? <Link to="/register">Create an account</Link></p>
+      </section>
+    </main>
   )
 }

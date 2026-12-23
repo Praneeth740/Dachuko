@@ -42,10 +42,14 @@ export default function Register() {
   }
 
   return (
-    <div>
-      <h1>Create your Dachuko account</h1>
+    <main className="auth-page">
+      <section className="auth-card">
+        <a className="auth-brand" href="/">dachuko<span>.</span></a>
+        <p className="auth-eyebrow">START YOUR LIBRARY</p>
+        <h1>Create your account.</h1>
+        <p className="auth-copy">One account for everything worth remembering.</p>
 
-      <form onSubmit={handleSubmit}>
+      <form className="auth-form" onSubmit={handleSubmit}>
         <label htmlFor="email">Email</label>
 
         <input
@@ -76,16 +80,15 @@ export default function Register() {
           required
         />
 
-        {error && <p>{error}</p>}
+        {error && <p className="auth-error" role="alert">{error}</p>}
 
         <button type="submit" disabled={loading}>
           {loading ? 'Creating account...' : 'Register'}
         </button>
       </form>
 
-      <p>
-        Already have an account? <Link to="/login">Login</Link>
-      </p>
-    </div>
+      <p className="auth-switch">Already have an account? <Link to="/login">Sign in</Link></p>
+      </section>
+    </main>
   )
 }
