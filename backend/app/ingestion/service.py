@@ -6,6 +6,8 @@ from datetime import datetime, timezone
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from app.database import SessionLocal
+
 from app.ingestion.chunker import chunk_text
 from app.ingestion.embedder import MODEL_NAME, generate_embeddings
 from app.ingestion.extractor import ExtractionError, extract_article

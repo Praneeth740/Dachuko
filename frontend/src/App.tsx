@@ -284,7 +284,15 @@ function LibraryApp({ email }: { email: string }) {
                     </article>
                   ))}
 
-                  {!isLoading && filteredDocuments.length === 0 && (
+                  {!isLoading && documents.length === 0 && (
+                    <div className="empty-state">
+                      <BookOpen size={25} />
+                      <h3>Your library is empty</h3>
+                      <p>Save an article URL above to get started.</p>
+                    </div>
+                  )}
+
+                  {!isLoading && documents.length > 0 && filteredDocuments.length === 0 && (
                     <div className="empty-state">
                       <Search size={25} />
                       <h3>No matching articles</h3>
