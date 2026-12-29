@@ -10,6 +10,9 @@ export interface Document {
   attempts: number
   created_at: string
   updated_at: string
+  source_platform: string
+  content_type: string
+  source_metadata: Record<string, unknown>
 }
 
 export function getDocuments() {

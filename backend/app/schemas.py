@@ -48,6 +48,9 @@ class DocumentResponse(BaseModel):
     attempts: int
     created_at: datetime
     updated_at: datetime
+    source_platform: str
+    content_type: str
+    source_metadata: dict
 
     model_config = ConfigDict(from_attributes=True)
 

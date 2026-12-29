@@ -13,6 +13,7 @@ from uuid import UUID
 from app.database import get_db
 from app.dependencies import get_current_user
 from app.ingestion.service import process_document_background
+from app.ingestion.source_detector import detect_source
 from app.ingestion.url_utils import validate_url, canonicalize_url
 from app.models import Document, User
 from app.schemas import DocumentCreate, DocumentResponse
@@ -48,7 +49,10 @@ async def create_document(
             detail=str(error),
         )
 
-    # 3. Check whether this user already saved this URL.
+    # 3. Identify the source before deciding whether to extract article text.
+    source_platform, content_type = detect_source(submitted_url)
+
+    # 4. Check whether this user already saved this URL.
     existing_document = db.scalar(
         select(Document).where(
             Document.user_id == current_user.id,
@@ -62,11 +66,15 @@ async def create_document(
             detail="You have already saved this URL.",
         )
 
-    # 4. Create a pending document.
+    # 5. Create the saved item. Platform links stay saved until an adapter
+    #    for extracting their metadata or content is available.
     document = Document(
         user_id=current_user.id,
         original_url=submitted_url,
         canonical_url=canonical_url,
+        source_platform=source_platform,
+        content_type=content_type,
+        status="pending" if source_platform == "web" else "saved",
     )
 
     db.add(document)
@@ -83,12 +91,13 @@ async def create_document(
             detail="You have already saved this URL.",
         )
 
-    # 5. Run the ingestion pipeline in background.
-    background_tasks.add_task(
-        process_document_background,
-        document.id,
-        current_user.id,
-    )
+    # 6. Only ordinary web articles enter the existing ingestion pipeline.
+    if source_platform == "web":
+        background_tasks.add_task(
+            process_document_background,
+            document.id,
+            current_user.id,
+        )
     return document
 
 

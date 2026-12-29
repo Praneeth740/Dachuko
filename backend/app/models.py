@@ -11,8 +11,9 @@ from sqlalchemy import (
     Text,
     UniqueConstraint,
     func,
+    text,
 )
-from sqlalchemy.dialects.postgresql import TSVECTOR
+from sqlalchemy.dialects.postgresql import JSONB, TSVECTOR
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship
 from pgvector.sqlalchemy import Vector
 
@@ -60,6 +61,18 @@ class Document(Base):
     )
     original_url: Mapped[str] = mapped_column(Text, nullable=False)
     canonical_url: Mapped[str] = mapped_column(Text, nullable=False)
+    source_platform: Mapped[str] = mapped_column(
+        String(40), nullable=False, default="web", server_default="web"
+    )
+    content_type: Mapped[str] = mapped_column(
+        String(40), nullable=False, default="article", server_default="article"
+    )
+    source_metadata: Mapped[dict] = mapped_column(
+        JSONB,
+        nullable=False,
+        default=dict,
+        server_default=text("'{}'::jsonb"),
+    )
     title: Mapped[str | None] = mapped_column(Text)
     content: Mapped[str | None] = mapped_column(Text)
     status: Mapped[str] = mapped_column(
