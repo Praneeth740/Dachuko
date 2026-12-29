@@ -50,3 +50,65 @@ class DocumentResponse(BaseModel):
     updated_at: datetime
 
     model_config = ConfigDict(from_attributes=True)
+
+class SearchResult(BaseModel):
+    document_id: UUID
+    title: str | None
+    url: str
+    chunk_index: int
+    snippet: str
+    similarity: float
+
+class KeywordSearchResult(BaseModel):
+    document_id: UUID
+    title: str | None
+    url: str
+    chunk_index: int
+    snippet: str
+    relevance: float
+
+class HybridSearchResult(BaseModel):
+    document_id: UUID
+    title: str | None
+    url: str
+    chunk_index: int
+    snippet: str
+    rrf_score: float
+
+
+class DocumentContentResponse(BaseModel):
+    id: UUID
+    title: str | None
+    original_url: str
+    status: str
+    content: str | None
+
+    model_config = ConfigDict(from_attributes=True)
+
+# Incoming data: create a collection
+class CollectionCreate(BaseModel):
+    name: str = Field(min_length=1, max_length=255)
+
+
+# Outgoing data: collection information
+class CollectionResponse(BaseModel):
+    id: UUID
+    name: str
+    created_at: datetime
+
+    model_config = ConfigDict(from_attributes=True)
+
+class CollectionCreate(BaseModel):
+    name: str = Field(min_length=1, max_length=255)
+
+
+class CollectionResponse(BaseModel):
+    id: UUID
+    name: str
+    created_at: datetime
+
+    model_config = ConfigDict(from_attributes=True)
+
+
+class CollectionDocumentCreate(BaseModel):
+    document_id: UUID

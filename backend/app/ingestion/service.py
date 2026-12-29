@@ -7,6 +7,8 @@ from datetime import datetime, timezone
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from app.database import SessionLocal
+
 from app.ingestion.chunker import chunk_text
 from app.ingestion.embedder import MODEL_NAME, generate_embeddings
 from app.ingestion.extractor import ExtractionError, extract_article
@@ -170,33 +172,47 @@ async def process_document(
             "PROCESSING_FAILED",
             "An unexpected error occurred while processing the document.",
         )
-
 async def process_document_background(
     document_id,
     user_id,
 ) -> None:
     db = SessionLocal()
 
+    logger.info(
+        "BACKGROUND TASK STARTED: document=%s",
+        document_id,
+    )
+
     try:
-        # retrive the document using it's ID and owner
         document = db.scalar(
             select(Document).where(
                 Document.id == document_id,
                 Document.user_id == user_id,
             )
         )
+
         if document is None:
             logger.warning(
                 "Document %s no longer exists or ownership changed.",
                 document_id,
             )
             return
-        await process_document(db, document)
+
+        result = await process_document(db, document)
+
+        logger.info(
+            "BACKGROUND TASK FINISHED: document=%s status=%s",
+            document_id,
+            result.status,
+        )
+
     except Exception:
         db.rollback()
         logger.exception(
             "Background ingestion failed for document %s",
             document_id,
         )
+
     finally:
         db.close()
+

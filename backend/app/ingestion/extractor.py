@@ -1,6 +1,6 @@
 from dataclasses import dataclass
 from html.parser import HTMLParser
-
+import re
 import trafilatura
 from trafilatura.metadata import extract_metadata
 
@@ -17,7 +17,34 @@ class ExtractedArticle:
 
 class ExtractionError(Exception):
     """Raised when meaningful article content cannot be extracted."""
+REFERENCE_HEADINGS = {
+    "references",
+    "bibliography",
+    "further reading",
+    "external links",
+}
 
+
+def remove_reference_sections(content: str) -> str:
+    """
+    Remove trailing reference and bibliography sections
+    from extracted article text.
+    """
+
+    lines = content.splitlines()
+
+    for index, line in enumerate(lines):
+        heading = line.strip()
+
+        # Handle headings such as == References ==.
+        heading = re.sub(r"^=+|=+$", "", heading).strip()
+        heading = re.sub(r"\s*\[edit\]\s*$", "", heading, flags=re.I)
+
+        if heading.casefold() in REFERENCE_HEADINGS:
+            content = "\n".join(lines[:index])
+            break
+
+    return content.strip()
 
 class TitleParser(HTMLParser):
     """
@@ -102,6 +129,7 @@ def extract_article(
         for line in content.splitlines()
         if line.strip()
     )
+    content = remove_reference_sections(content)
 
     # Reject pages where extraction returned only a tiny amount of text.
     word_count = len(content.split())

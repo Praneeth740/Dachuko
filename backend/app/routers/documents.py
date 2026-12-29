@@ -16,8 +16,11 @@ from app.ingestion.service import process_document_background
 from app.ingestion.url_utils import validate_url, canonicalize_url
 from app.models import Document, User
 from app.schemas import DocumentCreate, DocumentResponse
-
-
+from app.schemas import (
+    DocumentCreate,
+    DocumentResponse,
+    DocumentContentResponse,
+)
 router = APIRouter()
 
 
@@ -104,6 +107,49 @@ def list_documents(
     ).all()
 
     return documents
+@router.post(
+    "/{document_id}/reprocess",
+    response_model=DocumentResponse,
+    status_code=status.HTTP_202_ACCEPTED,
+)
+def reprocess_document(
+    document_id: UUID,
+    background_tasks: BackgroundTasks,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    document = db.scalar(
+        select(Document)
+        .where(
+            Document.id == document_id,
+            Document.user_id == current_user.id,
+        )
+        .with_for_update()
+    )
+
+    if document is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Document not found.",
+        )
+
+    if document.status not in {"ready", "failed"}:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="Only ready or failed documents can be reprocessed.",
+        )
+
+    document.status = "pending"
+    db.commit()
+    db.refresh(document)
+
+    background_tasks.add_task(
+        process_document_background,
+        document.id,
+        current_user.id,
+    )
+
+    return document
 @router.get(
     "/{document_id}",
     response_model=DocumentResponse,
@@ -151,3 +197,27 @@ def delete_document(
     db.delete(document)
     db.commit()
 
+
+@router.get(
+    "/{document_id}/content",
+    response_model=DocumentContentResponse,
+)
+def get_document_content(
+    document_id: UUID,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    document = db.scalar(
+        select(Document).where(
+            Document.id == document_id,
+            Document.user_id == current_user.id,
+        )
+    )
+
+    if document is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Document not found.",
+        )
+
+    return document

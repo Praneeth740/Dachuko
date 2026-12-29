@@ -17,6 +17,8 @@ import {
 } from 'lucide-react'
 import { useDocuments } from './hooks/useDocuments'
 import { useAuth } from './context/AuthContext'
+import SearchPage from './pages/SearchPage'
+import CollectionsPage from './pages/CollectionsPage'
 import './App.css'
 
 type Page = 'Library' | 'Search' | 'Collections'
@@ -284,7 +286,15 @@ function LibraryApp({ email }: { email: string }) {
                     </article>
                   ))}
 
-                  {!isLoading && filteredDocuments.length === 0 && (
+                  {!isLoading && documents.length === 0 && (
+                    <div className="empty-state">
+                      <BookOpen size={25} />
+                      <h3>Your library is empty</h3>
+                      <p>Save an article URL above to get started.</p>
+                    </div>
+                  )}
+
+                  {!isLoading && documents.length > 0 && filteredDocuments.length === 0 && (
                     <div className="empty-state">
                       <Search size={25} />
                       <h3>No matching articles</h3>
@@ -296,48 +306,9 @@ function LibraryApp({ email }: { email: string }) {
             </>
           )}
 
-          {activePage === 'Search' && (
-            <section className="placeholder-page">
-              <div className="placeholder-icon"><Search size={25} /></div>
-              <div className="eyebrow">FIND THE CONNECTION</div>
-              <h1>Search your knowledge<span className="heading-period">.</span></h1>
-              <p>Find saved articles by the ideas they contain, not just the words in their titles.</p>
-              <div className="search-field large-search">
-                <Search size={19} />
-                <input
-                  value={searchQuery}
-                  onChange={(event) => setSearchQuery(event.target.value)}
-                  placeholder="Try something like “how aircraft fly”..."
-                />
-              </div>
-              {searchQuery && (
-                <div className="search-results">
-                  <span className="document-count">{filteredDocuments.length} RESULTS</span>
-                  {filteredDocuments.map((document) => (
-                    <div className="search-result" key={document.id}>
-                      <FileText size={19} />
-                      <div><strong>{document.title}</strong><span>{document.description}</span></div>
-                    </div>
-                  ))}
-                </div>
-              )}
-              <p className="coming-soon">Semantic search is coming when we connect the retrieval API.</p>
-            </section>
-          )}
+          {activePage === 'Search' && <SearchPage />}
 
-          {activePage === 'Collections' && (
-            <section className="placeholder-page">
-              <div className="placeholder-icon"><Layers size={25} /></div>
-              <div className="eyebrow">BRING IDEAS TOGETHER</div>
-              <h1>Your collections<span className="heading-period">.</span></h1>
-              <p>Group related articles into collections. Your knowledge, organised your way.</p>
-              <div className="coming-soon-card">
-                <Layers size={22} />
-                <strong>Collections are coming soon.</strong>
-                <span>We'll connect this page when the collections API is ready.</span>
-              </div>
-            </section>
-          )}
+          {activePage === 'Collections' && <CollectionsPage />}
         </div>
       </main>
     </div>
