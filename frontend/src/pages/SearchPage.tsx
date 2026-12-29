@@ -62,9 +62,29 @@ export default function SearchPage() {
     void performSearch(query)
   }
 
-  function openResult(result: SearchResult) {
-    setSelectedResult(result)
+  async function openResult(result: SearchResult) {
+  setSelectedResult(result)
+  setArticleContent(null)
+  setContentError(null)
+  setIsLoadingContent(true)
+
+  try {
+    const document = await getDocumentContent(result.document_id)
+
+    if (!document.content) {
+      setContentError('The article content is not available.')
+      return
+    }
+
+    setArticleContent(document.content)
+  } catch (error) {
+    setContentError(
+      error instanceof Error ? error.message : 'Failed to load article.',
+    )
+  } finally {
+    setIsLoadingContent(false)
   }
+}
 
   function goBackToResults() {
     setSelectedResult(null)
@@ -312,28 +332,4 @@ export default function SearchPage() {
       )}
     </section>
   )
-}
-
-async function openResult(result: SearchResult) {
-  setSelectedResult(result)
-  setArticleContent(null)
-  setContentError(null)
-  setIsLoadingContent(true)
-
-  try {
-    const document = await getDocumentContent(result.document_id)
-
-    if (!document.content) {
-      setContentError('The article content is not available.')
-      return
-    }
-
-    setArticleContent(document.content)
-  } catch (error) {
-    setContentError(
-      error instanceof Error ? error.message : 'Failed to load article.',
-    )
-  } finally {
-    setIsLoadingContent(false)
-  }
 }

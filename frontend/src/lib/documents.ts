@@ -36,3 +36,15 @@ export function getDocumentContent(documentId: string) {
     `/api/documents/${documentId}/content`,
   )
 }
+
+export function reprocessDocument(documentId: string) {
+  return apiRequest<Document>(`/api/documents/${documentId}/reprocess`, {
+    method: 'POST',
+  })
+}
+
+export function deleteDocument(documentId: string) {
+  return apiRequest<void>(`/api/documents/${documentId}`, {
+    method: 'DELETE',
+  })
+}

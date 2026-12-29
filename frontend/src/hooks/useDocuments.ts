@@ -48,6 +48,22 @@ export function useDocuments() {
     refreshDocuments()
   }, [refreshDocuments])
 
+  useEffect(() => {
+    const hasPendingDocuments = documents.some(
+      (document) =>
+        document.status === 'pending' ||
+        document.status === 'processing',
+    )
+
+    if (!hasPendingDocuments) return
+
+    const interval = window.setInterval(() => {
+      refreshDocuments()
+    }, 3000)
+
+    return () => window.clearInterval(interval)
+  }, [documents, refreshDocuments])
+
   return {
     documents,
     isLoading,

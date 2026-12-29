@@ -540,11 +540,55 @@
   color: #8d877b;
 }
 
-.document-more {
-  border: 0;
-  background: transparent;
-  color: #aaa69c;
-  padding: 3px;
+.document-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-left: 12px;
+}
+
+.document-action {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 34px;
+  height: 34px;
+  border: 1px solid #e9e5dc;
+  border-radius: 7px;
+  background: white;
+  color: #777064;
+  cursor: pointer;
+  transition: 0.2s ease;
+}
+
+.retry-action:hover {
+  background: #f5f0e5;
+  color: #a17b39;
+  border-color: #d9c49c;
+}
+
+.delete-action:hover {
+  background: #fff1ef;
+  color: #c34d46;
+  border-color: #e8c2bf;
+}
+
+.library-action-error {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: #c34d46;
+  font-size: 13px;
+}
+
+.status.pending {
+  color: #a17b39;
+  background: #f8f2e6;
+}
+
+.status.failed {
+  color: #b94a48;
+  background: #fff1ef;
 }
 
 .empty-state {

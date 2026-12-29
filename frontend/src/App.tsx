@@ -14,12 +14,16 @@ import {
   ArrowUpRight,
   Menu,
   X,
+  RefreshCw,
+  Trash2,
+  AlertCircle,
 } from 'lucide-react'
 import { useDocuments } from './hooks/useDocuments'
 import { useAuth } from './context/AuthContext'
 import SearchPage from './pages/SearchPage'
 import CollectionsPage from './pages/CollectionsPage'
 import './App.css'
+import { deleteDocument, reprocessDocument } from './lib/documents'
 
 type Page = 'Library' | 'Search' | 'Collections'
 
@@ -40,6 +44,7 @@ function LibraryApp({ email }: { email: string }) {
     isSaving,
     error,
     addDocument,
+    refreshDocuments,
   } = useDocuments()
 
   const displayDocuments = useMemo(() => documents.map((document) => {
@@ -65,13 +70,16 @@ function LibraryApp({ email }: { email: string }) {
         ? 'Indexed'
         : document.status === 'failed'
           ? 'Failed'
-          : 'Processing',
+          : document.status === 'pending'
+            ? 'Pending'
+            : 'Processing',
       date: new Date(document.created_at).toLocaleDateString(),
     }
   }), [documents])
   const [url, setUrl] = useState('')
   const [searchQuery, setSearchQuery] = useState('')
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false)
+  const [actionError, setActionError] = useState<string | null>(null)
 
   const filteredDocuments = useMemo(() => {
     const query = searchQuery.toLowerCase().trim()
@@ -96,6 +104,33 @@ function LibraryApp({ email }: { email: string }) {
       setUrl('')
     } catch {
       // The hook exposes the request error in the Library UI.
+    }
+  }
+
+  async function handleRetryDocument(documentId: string) {
+    try {
+      setActionError(null)
+      await reprocessDocument(documentId)
+      await refreshDocuments()
+    } catch (err) {
+      setActionError(
+        err instanceof Error ? err.message : 'Could not retry article',
+      )
+    }
+  }
+
+  async function handleDeleteDocument(documentId: string) {
+    const confirmed = window.confirm('Delete this article permanently?')
+    if (!confirmed) return
+
+    try {
+      setActionError(null)
+      await deleteDocument(documentId)
+      await refreshDocuments()
+    } catch (err) {
+      setActionError(
+        err instanceof Error ? err.message : 'Could not delete article',
+      )
     }
   }
 
@@ -235,6 +270,11 @@ function LibraryApp({ email }: { email: string }) {
               </section>
 
               {error && <p role="alert">{error}</p>}
+              {actionError && (
+                <p className="library-action-error" role="alert">
+                  <AlertCircle size={15} /> {actionError}
+                </p>
+              )}
 
               <section className="library-section">
                 <div className="section-heading">
@@ -280,9 +320,26 @@ function LibraryApp({ email }: { email: string }) {
                           <span>{document.date}</span>
                         </div>
                       </div>
-                      <button className="document-more" aria-label="More document options">
-                        <MoreHorizontal size={19} />
-                      </button>
+                      <div className="document-actions">
+                        {document.status === 'Failed' && (
+                          <button
+                            className="document-action retry-action"
+                            onClick={() => handleRetryDocument(document.id)}
+                            title="Retry processing"
+                            aria-label="Retry article processing"
+                          >
+                            <RefreshCw size={16} />
+                          </button>
+                        )}
+                        <button
+                          className="document-action delete-action"
+                          onClick={() => handleDeleteDocument(document.id)}
+                          title="Delete article"
+                          aria-label="Delete article"
+                        >
+                          <Trash2 size={16} />
+                        </button>
+                      </div>
                     </article>
                   ))}
 
