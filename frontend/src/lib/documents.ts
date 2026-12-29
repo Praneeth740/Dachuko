@@ -22,3 +22,17 @@ export function saveDocument(url: string) {
     body: JSON.stringify({ url }),
   })
 }
+
+export interface DocumentContent {
+  id: string
+  title: string | null
+  original_url: string
+  status: string
+  content: string | null
+}
+
+export function getDocumentContent(documentId: string) {
+  return apiRequest<DocumentContent>(
+    `/api/documents/${documentId}/content`,
+  )
+}

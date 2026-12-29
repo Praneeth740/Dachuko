@@ -120,3 +120,29 @@ def test_html_without_article_content_raises_error():
 
     with pytest.raises(ExtractionError):
         extract_article(html)
+
+
+def test_remove_reference_sections():
+    from app.ingestion.extractor import remove_reference_sections
+
+    content = """
+    The F-16 is a multirole fighter aircraft.
+
+    It was developed by General Dynamics.
+
+    References
+
+    - Source one
+    - Source two
+
+    Further reading
+
+    - Book one
+    """
+
+    cleaned = remove_reference_sections(content)
+
+    assert "multirole fighter aircraft" in cleaned
+    assert "developed by General Dynamics" in cleaned
+    assert "Source one" not in cleaned
+    assert "Book one" not in cleaned

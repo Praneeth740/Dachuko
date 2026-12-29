@@ -5,7 +5,7 @@ from sqlalchemy.orm import Session
 from fastapi import Depends
 
 from app.database import get_db
-from app.routers import auth, documents
+from app.routers import auth, documents, search, collections
 
 
 app = FastAPI(title="ClipVault API")
@@ -32,10 +32,22 @@ app.include_router(
     tags=["Documents"],
 )
 
+app.include_router(
+    search.router,
+    prefix="/api/search",
+    tags=["Search"],
+)
+
+app.include_router(
+    collections.router,
+    prefix="/api/collections",
+    tags=["Collections"],
+)
 
 @app.get("/api/health")
 def health_check():
     return {"status": "ok"}
+
 
 # this is temporary endpoint for db connection check
 ''' @app.get("/api/db-check")
