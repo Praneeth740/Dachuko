@@ -1,0 +1,55 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Dachuko</title>
+  <link rel="stylesheet" href="popup.css">
+</head>
+<body>
+  <main class="container">
+    <header>
+      <div class="brand">
+        <div class="logo">D</div>
+        <div>
+          <h1>Dachuko</h1>
+          <p>Save what matters.</p>
+        </div>
+      </div>
+      <span class="version">1.0</span>
+    </header>
+
+    <section id="login-section" class="hidden">
+      <h2>Welcome back</h2>
+      <p class="muted">Sign in to your Dachuko account.</p>
+      <form id="login-form">
+        <label for="email">Email</label>
+        <input id="email" type="email" required autocomplete="username" placeholder="you@example.com">
+        <label for="password">Password</label>
+        <input id="password" type="password" required autocomplete="current-password" placeholder="Your password">
+        <button id="login-button" type="submit">Connect account</button>
+      </form>
+    </section>
+
+    <section id="save-section" class="hidden">
+      <div class="account">
+        <span class="connected-dot"></span>
+        <span id="account-email"></span>
+        <button id="logout-button" class="text-button">Sign out</button>
+      </div>
+      <div class="page-card">
+        <p class="eyebrow">CURRENT PAGE</p>
+        <h2 id="page-title">Loading page...</h2>
+        <p id="page-url" class="muted url"></p>
+      </div>
+      <button id="save-button" class="primary-button">Save to Library</button>
+    </section>
+
+    <div id="message" class="message hidden" role="status" aria-live="polite"></div>
+    <footer>
+      <button id="open-library" class="text-button">Open Dachuko Library ↗</button>
+    </footer>
+  </main>
+  <script src="popup.js"></script>
+</body>
+</html>

@@ -61,6 +61,9 @@ class SearchResult(BaseModel):
     chunk_index: int
     snippet: str
     similarity: float
+    start_seconds: float | None = None
+    end_seconds: float | None = None
+    timestamp_url: str | None = None
 
 class KeywordSearchResult(BaseModel):
     document_id: UUID
@@ -69,6 +72,9 @@ class KeywordSearchResult(BaseModel):
     chunk_index: int
     snippet: str
     relevance: float
+    start_seconds: float | None = None
+    end_seconds: float | None = None
+    timestamp_url: str | None = None
 
 class HybridSearchResult(BaseModel):
     document_id: UUID
@@ -77,8 +83,34 @@ class HybridSearchResult(BaseModel):
     chunk_index: int
     snippet: str
     rrf_score: float
+    start_seconds: float | None = None
+    end_seconds: float | None = None
+    timestamp_url: str | None = None
+
+class DocumentSearchResult(BaseModel):
+    document_id: UUID
+    title: str | None
+    url: str
+    source_platform: str
+    content_type: str
+    rrf_score: float
+    matched_passages_count: int
+    best_match_snippet: str
+    best_match_start_seconds: float | None = None
+    timestamp_url: str | None = None
 
 
+class DocumentMatchResult(BaseModel):
+    document_id: UUID
+    title: str | None
+    url: str
+    chunk_index: int
+    snippet: str
+    rrf_score: float
+    start_seconds: float | None = None
+    end_seconds: float | None = None
+    timestamp_url: str | None = None
+    
 class DocumentContentResponse(BaseModel):
     id: UUID
     title: str | None

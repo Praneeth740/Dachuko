@@ -14,6 +14,12 @@ from app.ingestion.extractor import ExtractionError, extract_article
 from app.ingestion.fetcher import FetchError, fetch_page
 from app.ingestion.persistence import PersistenceError, save_chunks
 from app.ingestion.tokenizer import count_tokens
+from app.ingestion.youtube_transcript import (
+    TranscriptUnavailableError,
+    fetch_youtube_transcript,
+    fetch_youtube_title,
+    chunk_transcript,
+)
 from app.models import Document
 
 
@@ -76,26 +82,48 @@ async def process_document(
     db.commit()
 
     try:
-        # 2. Fetch the webpage asynchronously.
-        fetched_page = await fetch_page(document.original_url)
+        # 2. Extract content according to the source platform.
+        if document.source_platform == "youtube":
+            video = await asyncio.to_thread(
+                fetch_youtube_transcript,
+                document.original_url,
+            )
+            content = video.content
+            title = await asyncio.to_thread(
+                fetch_youtube_title,
+                document.original_url,
+            )
+            title = title or document.title or f"YouTube video {video.video_id}"
 
-        # 3. Extract readable article content.
-        article = await asyncio.to_thread(
-            extract_article,
-            fetched_page.html,
-            fetched_page.url,
-        )
-
-        # 4. Split the article using the actual model tokenizer.
-        chunks = await asyncio.to_thread(
-            chunk_text,
-            article.content,
-            token_counter=count_tokens,
-        )
+            chunks = await asyncio.to_thread(
+                chunk_transcript,
+                video.segments,
+                count_tokens,
+            )
+            document.source_metadata = {
+                **(document.source_metadata or {}),
+                "video_id": video.video_id,
+                "transcript_language": video.language,
+                "transcript_is_generated": video.is_generated,
+            }
+        else:
+            fetched_page = await fetch_page(document.original_url)
+            article = await asyncio.to_thread(
+                extract_article,
+                fetched_page.html,
+                fetched_page.url,
+            )
+            content = article.content
+            title = article.title
+            chunks = await asyncio.to_thread(
+                chunk_text,
+                content,
+                token_counter=count_tokens,
+            )
 
         if not chunks:
             raise ExtractionError(
-                "The extracted article could not be divided into chunks."
+                "The extracted content could not be divided into chunks."
             )
 
         # 5. Generate embeddings outside the async event-loop thread.
@@ -105,10 +133,10 @@ async def process_document(
         )
 
         # 6. Update document content and metadata.
-        document.title = article.title
-        document.content = article.content
+        document.title = title
+        document.content = content
         document.content_hash = hashlib.sha256(
-            article.content.encode("utf-8")
+            content.encode("utf-8")
         ).hexdigest()
 
         # 7. Replace old chunks and store the new vectors.
@@ -130,6 +158,15 @@ async def process_document(
         db.refresh(document)
 
         return document
+
+    except TranscriptUnavailableError as error:
+        return mark_failed(
+            db,
+            document_id,
+            user_id,
+            "TRANSCRIPT_UNAVAILABLE",
+            str(error),
+        )
 
     except FetchError as error:
         return mark_failed(

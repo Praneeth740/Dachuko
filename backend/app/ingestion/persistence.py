@@ -125,6 +125,8 @@ def save_chunks(
                 token_count=chunk.token_count,
                 start_char=chunk.start_char,
                 end_char=chunk.end_char,
+                start_seconds=chunk.start_seconds,
+                end_seconds=chunk.end_seconds,
                 embedding=[float(value) for value in embedding],
                 embedding_model=embedding_model,
             )

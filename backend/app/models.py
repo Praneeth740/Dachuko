@@ -4,6 +4,7 @@ from datetime import datetime
 from sqlalchemy import (
     Computed,
     DateTime,
+    Float,
     ForeignKey,
     Index,
     Integer,
@@ -132,6 +133,8 @@ class Chunk(Base):
     )
     start_char: Mapped[int] = mapped_column(Integer, nullable=False)
     end_char: Mapped[int] = mapped_column(Integer, nullable=False)
+    start_seconds: Mapped[float | None] = mapped_column(Float)
+    end_seconds: Mapped[float | None] = mapped_column(Float)
 
     tsv: Mapped[str] = mapped_column(
         TSVECTOR,

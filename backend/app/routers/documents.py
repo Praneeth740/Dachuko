@@ -74,7 +74,7 @@ async def create_document(
         canonical_url=canonical_url,
         source_platform=source_platform,
         content_type=content_type,
-        status="pending" if source_platform == "web" else "saved",
+        status="pending" if source_platform in {"web", "youtube"} else "saved",
     )
 
     db.add(document)
@@ -91,8 +91,8 @@ async def create_document(
             detail="You have already saved this URL.",
         )
 
-    # 6. Only ordinary web articles enter the existing ingestion pipeline.
-    if source_platform == "web":
+    # 6. Web articles and YouTube videos enter the ingestion pipeline.
+    if source_platform in {"web", "youtube"}:
         background_tasks.add_task(
             process_document_background,
             document.id,

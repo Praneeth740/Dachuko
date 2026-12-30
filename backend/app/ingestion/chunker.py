@@ -15,6 +15,8 @@ class TextChunk:
     token_count: int
     start_char: int
     end_char: int
+    start_seconds: float | None = None
+    end_seconds: float | None = None
 
 
 @dataclass
