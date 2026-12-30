@@ -56,6 +56,14 @@ else
     echo "Existing backend/.env preserved."
 fi
 
+# Generate a signing key only if one has not been set.
+if ! grep -q '^JWT_SECRET_KEY=..*' backend/.env; then
+    SECRET="$(python -c 'import secrets; print(secrets.token_hex(32))')"
+    sed -i.bak '/^JWT_SECRET_KEY=/d' backend/.env && rm backend/.env.bak
+    printf '\nJWT_SECRET_KEY=%s\n' "$SECRET" >> backend/.env
+    echo "Generated JWT_SECRET_KEY in backend/.env."
+fi
+
 # 4. Frontend dependencies
 echo "Installing frontend dependencies..."
 

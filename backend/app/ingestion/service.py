@@ -1,9 +1,9 @@
 import asyncio
 import hashlib
 import logging
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 
-from sqlalchemy import select
+from sqlalchemy import func, select, update
 from sqlalchemy.orm import Session
 
 from app.database import SessionLocal
@@ -24,6 +24,58 @@ from app.models import Document
 
 
 logger = logging.getLogger(__name__)
+
+
+# Background tasks live in the API process, so a restart loses them.
+# A running job touches updated_at; silence means the job is gone.
+HEARTBEAT_SECONDS = 30
+STALE_JOB_AFTER = timedelta(minutes=5)
+
+
+def fail_stale_documents(db: Session, user_id) -> None:
+    """Mark abandoned jobs as failed so that the user can retry them."""
+
+    db.execute(
+        update(Document)
+        .where(
+            Document.user_id == user_id,
+            Document.status.in_(["pending", "processing"]),
+            Document.updated_at < func.now() - STALE_JOB_AFTER,
+        )
+        .values(
+            status="failed",
+            error_code="PROCESSING_INTERRUPTED",
+            error_message="Processing was interrupted. Please retry.",
+            processing_started_at=None,
+        )
+    )
+    db.commit()
+
+
+def record_heartbeat(document_id, user_id) -> None:
+    with SessionLocal() as db:
+        db.execute(
+            update(Document)
+            .where(
+                Document.id == document_id,
+                Document.user_id == user_id,
+                Document.status.in_(["pending", "processing"]),
+            )
+            .values(updated_at=func.now())
+        )
+        db.commit()
+
+
+async def keep_alive(document_id, user_id) -> None:
+    """Record heartbeats until cancelled."""
+
+    while True:
+        await asyncio.sleep(HEARTBEAT_SECONDS)
+
+        try:
+            await asyncio.to_thread(record_heartbeat, document_id, user_id)
+        except Exception:
+            logger.exception("Heartbeat failed for document %s", document_id)
 
 
 def mark_failed(
@@ -164,7 +216,7 @@ async def process_document(
             db,
             document_id,
             user_id,
-            "TRANSCRIPT_UNAVAILABLE",
+            error.code,
             str(error),
         )
 
@@ -213,6 +265,7 @@ async def process_document_background(
     user_id,
 ) -> None:
     db = SessionLocal()
+    heartbeat = asyncio.create_task(keep_alive(document_id, user_id))
 
     logger.info(
         "BACKGROUND TASK STARTED: document=%s",
@@ -251,4 +304,6 @@ async def process_document_background(
 
     finally:
         db.close()
+        heartbeat.cancel()
+        await asyncio.gather(heartbeat, return_exceptions=True)
 

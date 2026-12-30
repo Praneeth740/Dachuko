@@ -1,16 +1,35 @@
-import re
 import json
 from dataclasses import dataclass
-from urllib.parse import parse_qs, urlencode, urlparse
+from urllib.parse import urlencode
 from urllib.request import urlopen
 
-from youtube_transcript_api import YouTubeTranscriptApi
+from youtube_transcript_api import (
+    NoTranscriptFound,
+    RequestBlocked,
+    TranscriptsDisabled,
+    YouTubeTranscriptApi,
+)
 
 from app.ingestion.chunker import TextChunk, chunk_text
+from app.ingestion.url_utils import youtube_video_id
 
 
 class TranscriptUnavailableError(Exception):
-    pass
+    """The video has no transcript that we can use."""
+
+    code = "TRANSCRIPT_UNAVAILABLE"
+
+
+class TranscriptBlockedError(TranscriptUnavailableError):
+    """YouTube refused the request; captions may well exist."""
+
+    code = "TRANSCRIPT_BLOCKED"
+
+
+class TranscriptFetchError(TranscriptUnavailableError):
+    """Any other retrieval failure, such as a network or parsing error."""
+
+    code = "TRANSCRIPT_FETCH_FAILED"
 
 
 @dataclass
@@ -30,23 +49,9 @@ class VideoTranscript:
 
 
 def extract_video_id(url: str) -> str:
-    parsed = urlparse(url)
-    host = (parsed.hostname or "").lower()
+    video_id = youtube_video_id(url)
 
-    if host == "youtu.be":
-        video_id = parsed.path.strip("/").split("/")[0]
-    elif host.endswith("youtube.com"):
-        if parsed.path == "/watch":
-            video_id = parse_qs(parsed.query).get("v", [""])[0]
-        else:
-            parts = [part for part in parsed.path.split("/") if part]
-            video_id = parts[1] if len(parts) >= 2 and parts[0] in {
-                "shorts", "embed", "live"
-            } else ""
-    else:
-        video_id = ""
-
-    if not re.fullmatch(r"[A-Za-z0-9_-]{11}", video_id):
+    if video_id is None:
         raise TranscriptUnavailableError("This does not appear to be a valid YouTube video URL.")
 
     return video_id
@@ -78,10 +83,17 @@ def fetch_youtube_transcript(url: str) -> VideoTranscript:
             video_id,
             languages=["en", "hi"],
         )
-    except Exception as error:
+    except (NoTranscriptFound, TranscriptsDisabled) as error:
         raise TranscriptUnavailableError(
-            "We couldn't retrieve captions for this video. It may have no "
-            "English/Hindi captions, or YouTube may temporarily block transcript access."
+            "This video has no English or Hindi captions."
+        ) from error
+    except RequestBlocked as error:  # includes IpBlocked
+        raise TranscriptBlockedError(
+            "YouTube is blocking transcript requests from this server. Try again later."
+        ) from error
+    except Exception as error:
+        raise TranscriptFetchError(
+            "We couldn't retrieve captions for this video. Please retry."
         ) from error
 
     segments = []

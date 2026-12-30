@@ -1,5 +1,7 @@
+import re
 from ipaddress import ip_address
 from urllib.parse import (
+    parse_qs,
     parse_qsl,
     urlencode,
     urlsplit,
@@ -79,10 +81,38 @@ def validate_url(url: str) -> str:
     return url
 
 
+def youtube_video_id(url: str) -> str | None:
+    """Return the video ID for any common YouTube URL form, else None."""
+
+    parsed = urlsplit(url.strip())
+    host = (parsed.hostname or "").lower().rstrip(".")
+    parts = [part for part in parsed.path.split("/") if part]
+    video_id = ""
+
+    if host == "youtu.be":
+        video_id = parts[0] if parts else ""
+    elif host == "youtube.com" or host.endswith(".youtube.com"):
+        if parsed.path == "/watch":
+            video_id = parse_qs(parsed.query).get("v", [""])[0]
+        elif len(parts) >= 2 and parts[0] in {"shorts", "embed", "live"}:
+            video_id = parts[1]
+
+    if re.fullmatch(r"[A-Za-z0-9_-]{11}", video_id):
+        return video_id
+
+    return None
+
+
 def canonicalize_url(url: str) -> str:
     """
     Normalize a URL to help identify duplicate documents.
     """
+
+    # One video has many URL forms; they must count as one document.
+    video_id = youtube_video_id(url)
+
+    if video_id is not None:
+        return f"https://www.youtube.com/watch?v={video_id}"
 
     parsed = urlsplit(url.strip())
 

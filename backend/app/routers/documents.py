@@ -12,7 +12,10 @@ from uuid import UUID
 
 from app.database import get_db
 from app.dependencies import get_current_user
-from app.ingestion.service import process_document_background
+from app.ingestion.service import (
+    fail_stale_documents,
+    process_document_background,
+)
 from app.ingestion.source_detector import detect_source
 from app.ingestion.url_utils import validate_url, canonicalize_url
 from app.models import Document, User
@@ -109,6 +112,8 @@ def list_documents(
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
+    fail_stale_documents(db, current_user.id)
+
     documents = db.scalars(
         select(Document)
         .where(Document.user_id == current_user.id)
@@ -127,6 +132,8 @@ def reprocess_document(
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
+    fail_stale_documents(db, current_user.id)
+
     document = db.scalar(
         select(Document)
         .where(
