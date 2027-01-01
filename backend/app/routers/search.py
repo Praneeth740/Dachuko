@@ -15,9 +15,12 @@ from app.models import Chunk, Document, User
 router = APIRouter()
 
 
-def make_timestamp_url(url: str, seconds: float | None) -> str | None:
-    if seconds is None:
+def make_timestamp_url(document: Document, seconds: float | None) -> str | None:
+    # "?t=" is YouTube's format; other platforms must not get a made-up link.
+    if seconds is None or document.source_platform != "youtube":
         return None
+
+    url = document.original_url
 
     parsed = urlparse(url)
     query = dict(parse_qsl(parsed.query))
@@ -202,9 +205,11 @@ def hybrid_search(
                 best_match_snippet=best_chunk.content,
                 best_match_start_seconds=best_chunk.start_seconds,
                 timestamp_url=make_timestamp_url(
-                    document.original_url,
+                    document,
                     best_chunk.start_seconds,
                 ),
+                best_match_modality=best_chunk.modality,
+                best_match_extraction_method=best_chunk.extraction_method,
             )
         )
 
@@ -264,9 +269,11 @@ def search_document_matches(
             start_seconds=item["chunk"].start_seconds,
             end_seconds=item["chunk"].end_seconds,
             timestamp_url=make_timestamp_url(
-                document.original_url,
+                document,
                 item["chunk"].start_seconds,
             ),
+            modality=item["chunk"].modality,
+            extraction_method=item["chunk"].extraction_method,
         )
         for item in ranked_chunks[:limit]
     ]

@@ -10,7 +10,6 @@ from youtube_transcript_api import (
     YouTubeTranscriptApi,
 )
 
-from app.ingestion.chunker import TextChunk, chunk_text
 from app.ingestion.url_utils import youtube_video_id
 
 
@@ -120,38 +119,3 @@ def fetch_youtube_transcript(url: str) -> VideoTranscript:
         language=fetched.language_code,
         is_generated=fetched.is_generated,
     )
-
-
-def chunk_transcript(
-    segments: list[TranscriptSegment],
-    token_counter,
-) -> list[TextChunk]:
-    content = "\n".join(segment.text for segment in segments)
-    chunks = chunk_text(content, token_counter=token_counter)
-
-    # Map each character range back to the transcript's time range.
-    segment_spans = []
-    cursor = 0
-
-    for segment in segments:
-        start = cursor
-        end = start + len(segment.text)
-        segment_spans.append((start, end, segment.start, segment.end))
-        cursor = end + 1  # newline separator
-
-    timestamped = []
-
-    for chunk in chunks:
-        overlapping = [
-            span for span in segment_spans
-            if span[0] < chunk.end_char and span[1] > chunk.start_char
-        ]
-
-        if not overlapping:
-            continue
-
-        chunk.start_seconds = overlapping[0][2]
-        chunk.end_seconds = overlapping[-1][3]
-        timestamped.append(chunk)
-
-    return timestamped

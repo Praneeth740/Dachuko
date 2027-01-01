@@ -37,6 +37,13 @@ class DocumentCreate(BaseModel):
     url: str = Field(min_length=1, max_length=2048)
 
 
+class InstagramCapture(BaseModel):
+    url: str = Field(min_length=1, max_length=2048)
+    title: str | None = Field(default=None, max_length=500)
+    text: str = Field(min_length=1, max_length=25000)
+    author: str | None = Field(default=None, max_length=200)
+
+
 # Outgoing data: document information
 class DocumentResponse(BaseModel):
     id: UUID
@@ -98,6 +105,8 @@ class DocumentSearchResult(BaseModel):
     best_match_snippet: str
     best_match_start_seconds: float | None = None
     timestamp_url: str | None = None
+    best_match_modality: str
+    best_match_extraction_method: str | None = None
 
 
 class DocumentMatchResult(BaseModel):
@@ -107,6 +116,8 @@ class DocumentMatchResult(BaseModel):
     chunk_index: int
     snippet: str
     rrf_score: float
+    modality: str
+    extraction_method: str | None = None
     start_seconds: float | None = None
     end_seconds: float | None = None
     timestamp_url: str | None = None

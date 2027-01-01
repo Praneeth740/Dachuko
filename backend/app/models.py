@@ -2,6 +2,7 @@ import uuid
 from datetime import datetime
 
 from sqlalchemy import (
+    CheckConstraint,
     Computed,
     DateTime,
     Float,
@@ -114,6 +115,11 @@ class Chunk(Base):
 
     __table_args__ = (
         Index("ix_chunks_document_chunk_index", "document_id", "chunk_index"),
+        Index("ix_chunks_tsv", "tsv", postgresql_using="gin"),
+        CheckConstraint(
+            "(start_char IS NULL) = (end_char IS NULL)",
+            name="ck_chunks_offsets_paired",
+        ),
     )
 
     id: Mapped[uuid.UUID] = mapped_column(
@@ -131,10 +137,24 @@ class Chunk(Base):
     token_count: Mapped[int] = mapped_column(
         Integer, nullable=False, default=0, server_default="0"
     )
-    start_char: Mapped[int] = mapped_column(Integer, nullable=False)
-    end_char: Mapped[int] = mapped_column(Integer, nullable=False)
+    start_char: Mapped[int | None] = mapped_column(Integer)
+    end_char: Mapped[int | None] = mapped_column(Integer)
     start_seconds: Mapped[float | None] = mapped_column(Float)
     end_seconds: Mapped[float | None] = mapped_column(Float)
+
+    modality: Mapped[str] = mapped_column(
+        String(32),
+        nullable=False,
+        default="article_text",
+        server_default="article_text",
+    )
+    extraction_method: Mapped[str | None] = mapped_column(String(64))
+    source_metadata: Mapped[dict] = mapped_column(
+        JSONB,
+        nullable=False,
+        default=dict,
+        server_default=text("'{}'::jsonb"),
+    )
 
     tsv: Mapped[str] = mapped_column(
         TSVECTOR,

@@ -1,7 +1,7 @@
 
 import re
 from collections.abc import Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 
 DEFAULT_CHUNK_SIZE = 220
@@ -13,10 +13,14 @@ class TextChunk:
     chunk_index: int
     content: str
     token_count: int
-    start_char: int
-    end_char: int
+    # Offsets into Document.content; both None for derived text.
+    start_char: int | None
+    end_char: int | None
     start_seconds: float | None = None
     end_seconds: float | None = None
+    modality: str = "article_text"
+    extraction_method: str | None = None
+    source_metadata: dict = field(default_factory=dict)
 
 
 @dataclass

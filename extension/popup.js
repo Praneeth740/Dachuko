@@ -68,12 +68,48 @@ saveButton.addEventListener('click', async () => {
   saveButton.disabled = true
   saveButton.textContent = 'Saving...'
   try {
-    await send('savePage', { url: currentTab.url })
-    showMessage('Article saved! Dachuko is processing it in the background.', 'success')
-    saveButton.textContent = 'Saved ✓'
+    const isInstagram = /^https:\/\/(www\.)?instagram\.com\//i.test(currentTab.url)
+    if (isInstagram) {
+      if (!currentTab.id) throw new Error('Could not detect the Instagram tab.')
+      let captured
+      try {
+        captured = await chrome.tabs.sendMessage(currentTab.id, {
+          action: 'extractInstagram',
+        })
+      } catch {
+        throw new Error('Refresh the Instagram tab, then try saving again.')
+      }
+      if (captured?.error) throw new Error(captured.error)
+      const result = await send('saveInstagram', {
+        tabId: currentTab.id,
+        payload: {
+          url: currentTab.url,
+          title: captured.title,
+          text: captured.text,
+          author: captured.author,
+        },
+      })
+      if (result.captureStarted) {
+        showMessage(
+          'Recording ready. Play the Reel normally. Dachuko will upload its audio when it finishes.',
+          'success',
+        )
+        saveButton.textContent = 'Recording...'
+      } else {
+        showMessage(
+          `Caption saved. Audio unavailable: ${result.captureError || 'Unknown error'}`,
+          'error',
+        )
+        saveButton.textContent = 'Caption saved'
+      }
+    } else {
+      await send('savePage', { url: currentTab.url })
+      showMessage('Page saved! Dachuko is processing it in the background.', 'success')
+      saveButton.textContent = 'Saved ✓'
+    }
   } catch (error) {
     if (error.message.toLowerCase().includes('already saved')) {
-      showMessage('This article is already in your Library.', 'success')
+      showMessage('This item is already in your Library.', 'success')
       saveButton.textContent = 'Already saved ✓'
     } else {
       showMessage(error.message, 'error')
@@ -82,6 +118,15 @@ saveButton.addEventListener('click', async () => {
   } finally {
     saveButton.disabled = false
   }
+})
+
+chrome.storage.onChanged.addListener((changes, area) => {
+  if (area !== 'local' || !changes.last_instagram_capture) return
+  const capture = changes.last_instagram_capture.newValue
+  if (!capture) return
+  showMessage(capture.message, capture.status === 'error' ? 'error' : 'success')
+  if (capture.status === 'saved') saveButton.textContent = 'Saved ✓'
+  if (capture.status === 'error') saveButton.textContent = 'Try again'
 })
 
 document.getElementById('logout-button').addEventListener('click', async () => {

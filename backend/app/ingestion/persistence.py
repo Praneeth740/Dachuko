@@ -5,6 +5,7 @@ from sqlalchemy.orm import Session
 
 from app.models import Chunk, Document
 from app.ingestion.chunker import TextChunk
+from app.ingestion.content import MODALITIES, READABLE_MODALITIES
 
 EMBEDDING_DIMENSION = 384
 
@@ -40,8 +41,7 @@ def save_chunks(
             "Document does not exist or does not belong to this user."
         )
 
-    if not stored_document.content:
-        raise PersistenceError("Document has no extracted content.")
+    content = stored_document.content
 
     if not embedding_model.strip():
         raise PersistenceError("Embedding model name cannot be empty.")
@@ -74,24 +74,40 @@ def save_chunks(
                 f"Chunk {expected_index} has an invalid token count."
             )
 
-        if chunk.start_char < 0 or chunk.end_char <= chunk.start_char:
+        if chunk.modality not in MODALITIES:
             raise PersistenceError(
-                f"Chunk {expected_index} has invalid character offsets."
+                f"Chunk {expected_index} has an unknown modality."
             )
 
-        if chunk.end_char > len(stored_document.content):
-            raise PersistenceError(
-                f"Chunk {expected_index} extends beyond document content."
-            )
+        if chunk.modality not in READABLE_MODALITIES:
+            if chunk.start_char is not None or chunk.end_char is not None:
+                raise PersistenceError(
+                    f"Chunk {expected_index} is derived text and "
+                    "cannot have character offsets."
+                )
+        else:
+            if not content:
+                raise PersistenceError("Document has no extracted content.")
 
-        original_text = stored_document.content[
-            chunk.start_char:chunk.end_char
-        ]
+            if (
+                chunk.start_char is None
+                or chunk.end_char is None
+                or chunk.start_char < 0
+                or chunk.end_char <= chunk.start_char
+            ):
+                raise PersistenceError(
+                    f"Chunk {expected_index} has invalid character offsets."
+                )
 
-        if original_text != chunk.content:
-            raise PersistenceError(
-                f"Chunk {expected_index} does not match its source offsets."
-            )
+            if chunk.end_char > len(content):
+                raise PersistenceError(
+                    f"Chunk {expected_index} extends beyond document content."
+                )
+
+            if content[chunk.start_char:chunk.end_char] != chunk.content:
+                raise PersistenceError(
+                    f"Chunk {expected_index} does not match its source offsets."
+                )
 
         if len(embedding) != EMBEDDING_DIMENSION:
             raise PersistenceError(
@@ -127,6 +143,9 @@ def save_chunks(
                 end_char=chunk.end_char,
                 start_seconds=chunk.start_seconds,
                 end_seconds=chunk.end_seconds,
+                modality=chunk.modality,
+                extraction_method=chunk.extraction_method,
+                source_metadata=chunk.source_metadata,
                 embedding=[float(value) for value in embedding],
                 embedding_model=embedding_model,
             )

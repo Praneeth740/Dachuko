@@ -33,8 +33,14 @@ async function apiRequest(path, options = {}, authenticated = true) {
     if (response.status === 401 && authenticated) {
       await chrome.storage.local.remove('access_token')
     }
+    const detail = data.detail || data.error?.message
+
     throw new Error(
-      data.detail || data.error?.message || `Request failed (${response.status})`,
+      typeof detail === 'string'
+        ? detail
+        : detail
+          ? JSON.stringify(detail)
+          : `Request failed (${response.status})`,
     )
   }
 
@@ -80,7 +86,124 @@ async function savePage(url) {
   })
 }
 
-chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
+async function saveInstagramCaptionOnly(payload, token) {
+  const formData = new FormData()
+  formData.append('url', payload.url)
+  formData.append('title', payload.title || 'Instagram Reel')
+  formData.append('text', payload.text)
+  formData.append('author', payload.author || '')
+  const response = await fetch(`${API_BASE_URL}/api/documents/capture-instagram`, {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}` },
+    body: formData,
+  })
+  const body = await response.text()
+  let data = {}
+  try {
+    data = body ? JSON.parse(body) : {}
+  } catch {
+    data = {}
+  }
+  if (!response.ok) {
+    const detail = data.detail || data.error?.message
+    throw new Error(
+      typeof detail === 'string'
+        ? detail
+        : detail
+          ? JSON.stringify(detail)
+          : `Request failed (${response.status})`,
+    )
+  }
+  return data
+}
+
+async function cleanupOldCapture() {
+  try {
+    if (await chrome.offscreen.hasDocument()) {
+      await chrome.offscreen.closeDocument()
+    }
+  } catch (error) {
+    console.warn('[Dachuko] Previous capture cleanup:', error)
+  }
+}
+
+async function saveInstagram(payload, tabId) {
+  if (!payload?.url || !/^https:\/\/(www\.)?instagram\.com\//i.test(payload.url)) {
+    throw new Error('Open an Instagram page first.')
+  }
+  if (!payload.text?.trim()) {
+    throw new Error('No accessible Instagram caption was found.')
+  }
+  if (!Number.isInteger(tabId)) {
+    throw new Error('Could not detect the Instagram tab.')
+  }
+
+  const stored = await chrome.storage.local.get(['access_token'])
+  if (!stored.access_token) {
+    throw new Error('Connect your Dachuko account first.')
+  }
+
+  await cleanupOldCapture()
+  try {
+    console.log('[Dachuko] Requesting tab capture stream')
+    const streamId = await chrome.tabCapture.getMediaStreamId({
+      targetTabId: tabId,
+    })
+
+    await chrome.offscreen.createDocument({
+      url: 'offscreen.html',
+      reasons: ['USER_MEDIA'],
+      justification: 'Record audio from the Instagram Reel selected by the user.',
+    })
+
+    const recording = await chrome.runtime.sendMessage({
+      target: 'offscreen',
+      action: 'startRecording',
+      streamId,
+      token: stored.access_token,
+      payload,
+    })
+    if (recording?.error || !recording?.started) {
+      throw new Error(recording?.error || 'Offscreen recorder did not start.')
+    }
+
+    const playback = await chrome.tabs.sendMessage(tabId, {
+      action: 'armInstagramPlayback',
+    })
+    if (playback?.error) {
+      throw new Error(playback.error)
+    }
+
+    await chrome.storage.local.set({
+      last_instagram_capture: {
+        status: 'recording',
+        message: 'Recording is ready. Play the Reel; Dachuko will save its audio when it finishes.',
+        updated_at: Date.now(),
+      },
+    })
+
+    return { captureStarted: true }
+  } catch (error) {
+    console.error('[Dachuko] Audio capture setup failed:', error)
+    await cleanupOldCapture()
+    await saveInstagramCaptionOnly(payload, stored.access_token)
+    await chrome.storage.local.set({
+      last_instagram_capture: {
+        status: 'saved',
+        message: `Caption saved; audio capture failed: ${error.message}`,
+        updated_at: Date.now(),
+      },
+    })
+    return {
+      captureStarted: false,
+      captureError: error.message,
+    }
+  }
+}
+
+chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
+  if (message.target === 'offscreen') return false
+
   const handleMessage = async () => {
     switch (message.action) {
       case 'login':
@@ -89,6 +212,34 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
         return getSession()
       case 'savePage':
         return savePage(message.url)
+      case 'saveInstagram':
+        return saveInstagram(message.payload, message.tabId)
+      case 'instagramVideoEnded':
+        return chrome.runtime.sendMessage({ target: 'offscreen', action: 'stopRecording' })
+      case 'instagramCaptureFinished': {
+        const capture = await chrome.storage.local.get(['last_instagram_capture'])
+        await chrome.storage.local.set({
+          last_instagram_capture: {
+            ...(capture.last_instagram_capture || {}),
+            status: message.success ? 'saved' : 'error',
+            updated_at: Date.now(),
+          },
+        })
+        if (await chrome.offscreen.hasDocument()) await chrome.offscreen.closeDocument()
+        return { success: true }
+      }
+      case 'offscreenStatusUpdate':
+        await chrome.storage.local.set({
+          last_instagram_capture: {
+            status: message.status,
+            message: message.message,
+            updated_at: Date.now(),
+          },
+        })
+        return { success: true }
+      case 'offscreenDebugUpdate':
+        await chrome.storage.local.set({ dachuko_audio_debug: message.debug })
+        return { success: true }
       case 'logout':
         await chrome.storage.local.remove('access_token')
         return { success: true }
